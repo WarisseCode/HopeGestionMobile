@@ -350,9 +350,9 @@ class AuthRepository extends ChangeNotifier {
   /// backend applique `gestionnaire` par défaut quand `userType` est omis
   /// (vérifié en phase 3.1 dans `AuthService.register`), ce qui correspond
   /// déjà à la politique "v1 réservée aux gestionnaires". Ne change pas
-  /// [state] : le compte créé est `is_verified: false` tant que l'OTP n'a
-  /// pas été validé — c'est [verifyEmail], ensuite, qui mène à
-  /// `authenticated`.
+  /// [state] : c'est ensuite [verifyEmail] (vérification requise) ou [login]
+  /// (vérification désactivée par l'admin, aucun code envoyé) qui mène à
+  /// `authenticated`, selon [RegisterSuccess.requiresVerification].
   Future<RegisterResult> register({
     required String nom,
     required String prenoms,
@@ -361,7 +361,7 @@ class AuthRepository extends ChangeNotifier {
     required String password,
   }) async {
     try {
-      await _apiClient.request<Map<String, dynamic>>(
+      final response = await _apiClient.request<Map<String, dynamic>>(
         '/auth/register',
         method: 'POST',
         data: {
@@ -372,7 +372,10 @@ class AuthRepository extends ChangeNotifier {
           'password': password,
         },
       );
-      return const RegisterSuccess();
+      return RegisterSuccess(
+        // Champ absent (ancien backend) = vérification requise.
+        requiresVerification: response.data?['requiresVerification'] != false,
+      );
     } on ApiException catch (e) {
       if (e.statusCode == 409) {
         return RegisterEmailTaken(e.message);

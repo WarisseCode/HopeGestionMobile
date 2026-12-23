@@ -245,6 +245,50 @@ void main() {
     },
   );
 
+  for (final (description, champ, attendu) in [
+    ('true', {'requiresVerification': true}, true),
+    ('false', {'requiresVerification': false}, false),
+    // Ancien backend, sans ce champ : vérification requise.
+    ('absent', <String, dynamic>{}, true),
+  ]) {
+    test('register, requiresVerification $description : '
+        'RegisterSuccess($attendu), état inchangé', () async {
+      final tokenStorage = TokenStorage();
+      final calledPaths = <String>[];
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = FakeAdapter((options) async {
+          calledPaths.add(options.path);
+          return jsonResponse({
+            'message': 'Inscription réussie.',
+            'userId': 42,
+            ...champ,
+          }, 201);
+        });
+
+      final apiClient = ApiClient(tokenStorage: tokenStorage, dio: dio);
+      final repo = AuthRepository(
+        apiClient: apiClient,
+        tokenStorage: tokenStorage,
+      );
+      await repo.restoreSession();
+      final stateBefore = repo.state;
+
+      final result = await repo.register(
+        nom: 'Otchade',
+        prenoms: 'Warisse',
+        email: 'warisse@example.com',
+        telephone: '+2290197000000',
+        password: 'Password1',
+      );
+
+      expect(result, isA<RegisterSuccess>());
+      expect((result as RegisterSuccess).requiresVerification, attendu);
+      expect(repo.state, same(stateBefore));
+      expect(tokenStorage.accessToken, isNull);
+      expect(calledPaths, ['/auth/register']);
+    });
+  }
+
   test('restoreSession sans tokens : unauthenticated, aucun appel réseau', () async {
     final tokenStorage = TokenStorage();
     var calls = 0;

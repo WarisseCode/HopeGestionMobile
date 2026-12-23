@@ -169,15 +169,19 @@ class ResendOtpFailure extends ResendOtpResult {
 
 /// Résultat de `AuthRepository.register`.
 ///
-/// Ne recouvre jamais `AuthState` : l'inscription ne connecte pas
-/// automatiquement (le compte créé est `is_verified: false` tant que l'OTP
-/// n'a pas été validé via `verifyEmail`).
+/// Ne recouvre jamais `AuthState` : `register` ne connecte pas elle-même.
+/// La suite dépend de [RegisterSuccess.requiresVerification] : validation de
+/// l'OTP via `verifyEmail`, ou connexion directe via `login`.
 sealed class RegisterResult {
   const RegisterResult();
 }
 
 class RegisterSuccess extends RegisterResult {
-  const RegisterSuccess();
+  const RegisterSuccess({required this.requiresVerification});
+
+  /// `false` quand l'admin a désactivé la vérification par email : le compte
+  /// est déjà utilisable et aucun code n'a été envoyé.
+  final bool requiresVerification;
 }
 
 /// 409 : email déjà utilisé par un autre compte (`AuthService.register`).

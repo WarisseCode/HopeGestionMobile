@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_typography.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_results.dart';
+import '../data/auth_state.dart';
 import '../widgets/auth_widgets.dart';
 import 'verify_email_screen.dart';
 
@@ -49,19 +50,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (!mounted) return;
+
+    // Vérification désactivée par l'admin : aucun code n'a été envoyé, on
+    // connecte directement. `_loading` reste à true pendant cet appel.
+    if (result case RegisterSuccess(requiresVerification: false)) {
+      await _loginAfterRegister(email, password);
+      return;
+    }
+
     setState(() => _loading = false);
 
     switch (result) {
       case RegisterSuccess():
-        // Route poussée par-dessus la racine (AuthGate) depuis l'écran de
-        // connexion : pushReplacement ici ne remplace que cette route de
-        // RegisterScreen elle-même, pas la racine.
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) =>
-                VerifyEmailScreen(email: email, password: password),
-          ),
-        );
+        _openVerifyEmail(email, password);
       case RegisterEmailTaken(message: final message):
         setState(() => _error = message);
       case RegisterValidationFailed(message: final message):
@@ -69,6 +70,52 @@ class _RegisterScreenState extends State<RegisterScreen> {
       case RegisterFailure(message: final message):
         setState(() => _error = message);
     }
+  }
+
+  Future<void> _loginAfterRegister(String email, String password) async {
+    final result = await AuthRepository.instance.login(email, password);
+
+    // `isCurrent` : l'utilisateur a pu revenir en arrière pendant l'appel ;
+    // un second pop retirerait la route racine.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    // Connexion acceptée mais profil injoignable : AuthGate affiche déjà
+    // l'écran hors ligne, qui permet de réessayer.
+    if (AuthRepository.instance.state is AuthOffline) return;
+
+    switch (result) {
+      case LoginSuccess():
+      case LoginUnsupportedRole():
+        // Rien à faire : AuthGate réagit au changement d'état et ramène la
+        // pile de navigation à la racine.
+        break;
+      case LoginEmailNotVerified():
+        // Réglage réactivé par l'admin entre les deux appels.
+        _openVerifyEmail(email, password);
+      case LoginInvalidCredentials():
+      case LoginFailure():
+        // Le compte existe déjà : rester sur le formulaire mènerait à
+        // « email déjà utilisé » au prochain essai.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Compte créé. Connectez-vous avec votre email et votre mot de '
+              'passe.',
+            ),
+          ),
+        );
+        Navigator.of(context).pop();
+    }
+  }
+
+  /// Route poussée par-dessus la racine (AuthGate) depuis l'écran de
+  /// connexion : pushReplacement ne remplace ici que cette route de
+  /// RegisterScreen elle-même, pas la racine.
+  void _openVerifyEmail(String email, String password) {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => VerifyEmailScreen(email: email, password: password),
+      ),
+    );
   }
 
   @override

@@ -1211,3 +1211,18 @@ session/projet que le chantier est piloté.
   - Revue Codex (`codex exec -s read-only`) : import d'`auth_widgets.dart` déjà présent dans l'onboarding (analyze propre), pas de débordement dans la barre du haut. Seul ajustement : la doc de `AuthLogo.width`, qui était imprécise et a été corrigée.
   - `flutter analyze` : aucun problème. `flutter test` : 628/628 avant, 628/628 après. Pas de commit.
 - **Remplace / modifie** : T-073 / T-074, partiellement : le logo-texte Syne qu'ils conservaient « pour le chantier logo séparé » est remplacé. Leur objet principal (palette, police, contraste) reste valide ; seule cette partie logo-texte est obsolète, d'où leur statut mis à jour en « Modifiée (voir T-075) ».
+
+### T-076 : Inscription sans code quand la vérification par email est désactivée
+- **Date** : 2026-12-23
+- **Statut** : Terminée
+- **Type** : Correction
+- **Description** : l'application lit désormais `requiresVerification` dans la réponse de `POST /auth/register`. Si l'administrateur a désactivé la vérification par email, l'utilisateur est connecté directement après l'inscription, au lieu d'arriver sur un écran qui attend un code jamais envoyé. Si la vérification est active, rien ne change.
+- **Fichiers touchés** : `lib/features/auth/data/auth_results.dart`, `lib/features/auth/data/auth_repository.dart`, `lib/features/auth/screens/register_screen.dart`, `test/features/auth/data/auth_repository_test.dart`, `test/features/auth/screens/register_screen_test.dart` (nouveau), `docs/JOURNAL_PROJET.md`.
+- **Décisions & justifications** :
+  - Champ absent (ancien backend) = vérification requise, soit le comportement d'avant.
+  - Si la connexion échoue juste après l'inscription, retour à l'écran de connexion avec un message : rester sur le formulaire donnerait « email déjà utilisé » au prochain essai.
+  - Si le profil est injoignable après une connexion acceptée, `AuthGate` affiche l'écran hors ligne, sans message contradictoire.
+- **Problèmes rencontrés** :
+  - `main` ne compile pas : T-075 n'a été envoyée qu'en partie. Il manque la version à jour de `auth_widgets.dart` (`AuthLogo.assetPath`) et l'image `hope_logo_compact.png` ; `pubspec.yaml` contient encore `google_fonts`. Non corrigé ici. Tests lancés dans une copie temporaire avec un logo provisoire.
+  - `flutter test` dans cette copie : 628 réussis avant, 637 après. `flutter analyze` : seule l'erreur `assetPath` ci-dessus dans le dépôt.
+  - Codex non disponible dans cet environnement : pas de revue Codex. Pas d'essai sur téléphone ni émulateur.
